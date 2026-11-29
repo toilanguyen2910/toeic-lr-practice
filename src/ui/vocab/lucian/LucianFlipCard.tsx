@@ -73,8 +73,22 @@ export function LucianFlipCard({ word, flipped, onFlip }: Props) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const d = drag.current
 
+    /*
+     * KHÔNG bắt con trỏ khi người dùng nhấn vào NÚT BÊN TRONG thẻ.
+     *
+     * `setPointerCapture` làm thẻ "giữ" con trỏ, nên sự kiện `click` tiếp theo
+     * được gửi cho THẺ chứ không phải nút loa. Hệ quả: `closest('[data-no-flip]')`
+     * trong `onClick` không thấy nút nào — thẻ vẫn lật dù bấm đúng nút loa.
+     *
+     * Đây là lỗi người dùng báo hai lần ("ấn vào loa nó lật ngược lại") mà test cũ
+     * KHÔNG bắt được, vì harness bắn `MouseEvent` tổng hợp nên bỏ qua toàn bộ
+     * chuỗi `pointerdown` → `setPointerCapture` → `click` bị chuyển hướng.
+     */
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('[data-no-flip]')) return
+
       d.down = true
       d.moved = false
       d.sx = event.clientX

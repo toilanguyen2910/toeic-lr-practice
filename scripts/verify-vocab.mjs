@@ -897,6 +897,76 @@ export async function runVerifyVocab() {
         for (const line of sweep) report.logs.push(`      ${line}`)
         const failedSwipes = sweep.filter((line) => line.includes('KHÔNG')).length
         report.check('I8 mọi tốc độ vuốt hợp lý đều lật được thẻ', failedSwipes === 0, `${failedSwipes}/${sweep.length} mức tốc độ không lật`)
+
+        /*
+         * I9 — BẤM NÚT LOA BẰNG CHUỘT THẬT THÌ KHÔNG ĐƯỢC LẬT THẺ.
+         *
+         * Vì sao phải dùng `Input.dispatchMouseEvent` chứ không `page.click()`:
+         * `page.click()` bắn `MouseEvent` tổng hợp, bỏ qua toàn bộ chuỗi
+         * `pointerdown` → `setPointerCapture` → `click` bị chuyển hướng. Chính
+         * chuỗi đó làm thẻ lật khi bấm nút loa — người dùng báo HAI LẦN mà test
+         * cũ vẫn xanh vì nó không đi qua đường sự kiện thật.
+         */
+        await hardGoto(page, url, '#/vocab/study?topic=office')
+        await page.waitFor(sel('vocab-speak'), 20000)
+        await sleep(900)
+
+        const realClick = async (testId) => {
+          const box = await page.eval(`(() => {
+            const el = document.querySelector('[data-testid="${testId}"]');
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+          })()`)
+          if (!box) return false
+          const base = { x: box.x, y: box.y, button: 'left', clickCount: 1 }
+          await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...base })
+          await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...base })
+          return true
+        }
+
+        const beforeSpeak = await page.attr(sel('vocab-flashcard'), 'data-flipped')
+        await realClick('vocab-speak')
+        await sleep(1100)
+        const afterSpeak = await page.attr(sel('vocab-flashcard'), 'data-flipped')
+        report.check(
+          'I9 bấm nút loa (chuột thật) không lật thẻ',
+          beforeSpeak === afterSpeak,
+          `${beforeSpeak} -> ${afterSpeak}`,
+        )
+        if (beforeSpeak !== afterSpeak) {
+          noteFinding(
+            'cao',
+            'Bấm nút loa làm thẻ lật mặt',
+            'Thẻ gọi `setPointerCapture` trong `pointerdown`, nên sự kiện `click` tiếp theo được gửi cho THẺ chứ không cho nút loa. Kiểm `closest("[data-no-flip]")` trong `onClick` vì thế không thấy nút nào và thẻ vẫn lật. Test cũ dùng `MouseEvent` tổng hợp nên bỏ qua chuỗi này và không phát hiện được.',
+          )
+        }
+
+        // Bấm thân thẻ thì PHẢI lật — nếu không thì đã sửa quá tay.
+        const beforeBody = await page.attr(sel('vocab-flashcard'), 'data-flipped')
+        await realClick('vocab-card-front')
+        await sleep(1000)
+        const afterBody = await page.attr(sel('vocab-flashcard'), 'data-flipped')
+        report.check(
+          'I10 bấm thân thẻ (chuột thật) vẫn lật được',
+          beforeBody !== afterBody,
+          `${beforeBody} -> ${afterBody}`,
+        )
+
+        // Nút loa phải phát được file MP3 thật.
+        const audioCheck = await page.eval(`(async () => {
+          const a = new Audio('/audio/vocab/v-0001.mp3');
+          return await new Promise((res) => {
+            a.addEventListener('loadedmetadata', () => res({ ok: true, dur: a.duration }));
+            a.addEventListener('error', () => res({ ok: false }));
+            setTimeout(() => res({ ok: false, t: 'timeout' }), 6000);
+          });
+        })()`)
+        report.check(
+          'I11 file MP3 của từ phát được',
+          audioCheck.ok === true && audioCheck.dur > 0.2,
+          JSON.stringify(audioCheck),
+        )
         if (failedSwipes > 0) {
           noteFinding(
             'trung bình',

@@ -228,13 +228,45 @@ export function LucianFlipCard({ word, flipped, onFlip }: Props) {
               data-no-flip
               aria-label={`Phát âm từ ${word.word}`}
               onClick={(event) => {
+                /*
+                 * Phát file MP3 CÓ SẴN, không dùng `SpeechSynthesis`.
+                 *
+                 * Vì sao đổi: `SpeechSynthesis` phụ thuộc giọng cài trên máy người
+                 * dùng. Máy không có giọng tiếng Anh thì bấm loa KHÔNG NGHE GÌ —
+                 * đúng lỗi người dùng báo. Máy có giọng thì lại chạy, nên test
+                 * trên máy phát triển không tái hiện được.
+                 *
+                 * Nay mỗi từ có một file MP3 riêng (600 file, sinh bằng
+                 * `scripts/generate-vocab-audio.py`), phát bằng `new Audio()`.
+                 * Chạy giống nhau trên mọi máy, không cần mạng sau lần tải đầu.
+                 *
+                 * Nếu file thiếu (mạng lỗi lúc tải, hoặc từ mới thêm chưa sinh
+                 * audio) thì rơi về `SpeechSynthesis` — vẫn hơn là im lặng.
+                 */
                 event.stopPropagation()
-                if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
-                window.speechSynthesis.cancel()
-                const utterance = new SpeechSynthesisUtterance(word.word)
-                utterance.lang = 'en-US'
-                utterance.rate = 0.9
-                window.speechSynthesis.speak(utterance)
+
+                const src = `${import.meta.env.BASE_URL}audio/vocab/${word.id}.mp3`
+                const audio = new Audio(src)
+
+                audio.addEventListener('error', () => {
+                  if (!('speechSynthesis' in window)) return
+                  window.speechSynthesis.cancel()
+                  const utterance = new SpeechSynthesisUtterance(word.word)
+                  utterance.lang = 'en-US'
+                  utterance.rate = 0.9
+                  window.speechSynthesis.speak(utterance)
+                })
+
+                void audio.play().catch(() => {
+                  // Trình duyệt chặn tự phát (chưa có thao tác người dùng) — thử
+                  // lại bằng giọng máy như phương án dự phòng.
+                  if (!('speechSynthesis' in window)) return
+                  window.speechSynthesis.cancel()
+                  const utterance = new SpeechSynthesisUtterance(word.word)
+                  utterance.lang = 'en-US'
+                  utterance.rate = 0.9
+                  window.speechSynthesis.speak(utterance)
+                })
               }}
             >
               <span aria-hidden="true">🔊</span>

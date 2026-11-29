@@ -253,6 +253,50 @@ describe('recordAnswer', () => {
     expect(progress['v-0001']!.correct).toBe(2)
     expect(progress['v-0001']!.wrong).toBe(0)
   })
+
+  it('"chưa thuộc" phải quay lại NGAY, không được hẹn sang ngày mai', () => {
+    /*
+     * LỖI TỪNG CÓ: `again` hẹn lại sau 1 ngày. Người dùng bấm "Chưa thuộc" cho cả
+     * phiên thì "cần ôn hôm nay" tụt từ 600 xuống 580 và 20 từ vừa quên biến khỏi
+     * danh sách — nhìn như app cho rằng đã học xong.
+     *
+     * Đo thật trước khi sửa: total=600 due=580 untouched=580 started=20.
+     */
+    const bank = makeBank(20)
+    let progress: VocabProgress = {}
+    for (const word of bank.words) {
+      progress = recordAnswer(progress, word.id, 'again', NOW)
+    }
+
+    const summary = summarizeProgress(bank, progress, NOW)
+    // Từ vừa quên vẫn phải nằm trong danh sách cần ôn hôm nay.
+    expect(summary.dueToday).toBe(20)
+    // Nhưng đã đụng tới rồi nên không còn là "từ mới".
+    expect(summary.untouched).toBe(0)
+    expect(summary.started).toBe(20)
+    expect(summary.mastered).toBe(0)
+  })
+
+  it('từ vừa "chưa thuộc" được chọn lại ở lượt ôn kế tiếp', () => {
+    const bank = makeBank(5)
+    let progress: VocabProgress = {}
+    progress = recordAnswer(progress, 'v-0001', 'again', NOW)
+
+    const next = pickDueWords(bank, progress, NOW, 5)
+    expect(next.map((w) => w.id)).toContain('v-0001')
+  })
+
+  it('"chưa thuộc" đưa hộp về 1 nhưng giữ lịch sử đúng', () => {
+    let progress: VocabProgress = {}
+    for (let i = 0; i < 3; i += 1) {
+      progress = recordAnswer(progress, 'v-0001', 'good', NOW + i * DAY)
+    }
+    expect(progress['v-0001']!.box).toBe(4)
+    progress = recordAnswer(progress, 'v-0001', 'again', NOW + 4 * DAY)
+    expect(progress['v-0001']!.box).toBe(1)
+    expect(progress['v-0001']!.correct).toBe(3)
+    expect(progress['v-0001']!.nextReviewAt).toBe(NOW + 4 * DAY)
+  })
 })
 
 describe('buildQuizChoices', () => {

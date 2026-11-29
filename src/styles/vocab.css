@@ -162,6 +162,11 @@
   line-height: 1.45;
 }
 
+.vocab-topic__started {
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .vocab-topic__progress {
   margin-top: auto;
   font-size: 0.875rem;
@@ -1937,4 +1942,5 @@ kbd {
     animation: none;
   }
 }
+
 

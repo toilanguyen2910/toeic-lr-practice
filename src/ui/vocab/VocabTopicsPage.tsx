@@ -34,19 +34,29 @@ export function VocabTopicsPage() {
 
   const streak = useMemo(() => computeStreak(progress, now), [progress, now])
 
-  /** Tiến độ từng chủ đề: tổng số từ và số đã thuộc. */
+  /**
+   * Tiến độ từng chủ đề: tổng, đã thuộc, đã học (có tiến độ), và còn cần ôn.
+   *
+   * Vì sao tách `started` khỏi `mastered`: người dùng bấm "Chưa thuộc" cho 20 từ
+   * thì `mastered` vẫn 0 — nhìn vào chỉ thấy "0/50 đã thuộc" như chưa làm gì cả.
+   * Thêm "đã học N" cho biết mình ĐÃ ĐỤNG tới bao nhiêu từ, dù chưa từ nào thuộc.
+   */
   const byTopic = useMemo(() => {
-    const map = new Map<VocabTopic, { total: number; mastered: number; due: number }>()
+    const map = new Map<VocabTopic, { total: number; mastered: number; started: number; due: number }>()
     for (const topic of VOCAB_TOPICS) {
       const words = filterWords(VOCAB_BANK, progress, { topic })
       let mastered = 0
+      let started = 0
       let due = 0
       for (const word of words) {
         const entry = progress[word.id]
-        if (entry && entry.box >= MASTERED_BOX) mastered += 1
+        if (entry) {
+          started += 1
+          if (entry.box >= MASTERED_BOX) mastered += 1
+        }
         if (!entry || entry.nextReviewAt <= now) due += 1
       }
-      map.set(topic, { total: words.length, mastered, due })
+      map.set(topic, { total: words.length, mastered, started, due })
     }
     return map
   }, [progress, now])
@@ -110,7 +120,7 @@ export function VocabTopicsPage() {
       <section className="vocab-topic-grid" aria-label="Danh sách chủ đề">
         {VOCAB_TOPICS.map((topic) => {
           const meta = VOCAB_TOPIC_META[topic]
-          const stats = byTopic.get(topic) ?? { total: 0, mastered: 0, due: 0 }
+          const stats = byTopic.get(topic) ?? { total: 0, mastered: 0, started: 0, due: 0 }
           const ratio = stats.total > 0 ? stats.mastered / stats.total : 0
           /*
             Thẻ là `<div>` chứ không phải `<a>`: bên trong còn hai liên kết phụ
@@ -141,6 +151,13 @@ export function VocabTopicsPage() {
                 data-testid={TID.vocabTopicProgress(topic)}
               >
                 {stats.mastered} / {stats.total} đã thuộc
+                {/*
+                  Hiện "đã học" khi có từ đã đụng tới nhưng chưa thuộc từ nào —
+                  đúng trường hợp người dùng bấm "Chưa thuộc" cho cả phiên.
+                */}
+                {stats.started > stats.mastered ? (
+                  <span className="vocab-topic__started"> · {stats.started} đã học</span>
+                ) : null}
               </span>
               <span className="vocab-topic__bar" aria-hidden="true">
                 <span className="vocab-topic__fill" style={{ width: `${ratio * 100}%` }} />

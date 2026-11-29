@@ -154,8 +154,26 @@ export function recordAnswer(
   const step = grade === 'easy' ? 2 : grade === 'again' ? 0 : 1
   const nextBox: LeitnerBox = grade === 'again' ? MIN_BOX : clampBox(previous.box + step)
 
+  /*
+   * Khoảng chờ tới lần ôn sau, tính bằng ngày.
+   *
+   * `again` (chưa thuộc) → hẹn lại NGAY TRONG PHIÊN, không phải ngày mai.
+   *
+   * Vì sao: bản trước cho `again` chờ 1 ngày. Hệ quả người dùng thấy rõ — bấm
+   * "Chưa thuộc" cho 20 từ thì "cần ôn hôm nay" tụt từ 600 xuống 580 (ảnh chụp
+   * màn hình), và 20 từ vừa QUÊN biến khỏi danh sách. Từ mình vừa quên là từ
+   * phải gặp lại ngay, không phải chờ mai. Anki cũng làm vậy: `again` học lại
+   * trong chính phiên đó.
+   *
+   * Chờ 0 ngày nghĩa là `nextReviewAt <= now`, nên `pickDueWords` sẽ chọn lại
+   * từ đó ở lượt ôn kế tiếp cho tới khi người học bấm mức cao hơn.
+   */
   const intervalDays =
-    grade === 'hard' ? BOX_INTERVAL_DAYS[nextBox] * 2 : BOX_INTERVAL_DAYS[nextBox]
+    grade === 'again'
+      ? 0
+      : grade === 'hard'
+        ? BOX_INTERVAL_DAYS[nextBox] * 2
+        : BOX_INTERVAL_DAYS[nextBox]
 
   const passed = grade !== 'again'
 
